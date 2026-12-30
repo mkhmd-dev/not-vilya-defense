@@ -21,6 +21,15 @@ function track(t, keys) {
   return keys[keys.length - 1][1];
 }
 
+/* The point s metres along a street, and which way the street runs there. */
+function onLine(e, s) {
+  const { line, at } = e;
+  let i = 1;
+  while (i < line.length - 1 && s > at[i]) i++;
+  const t = Math.min(1, Math.max(0, (s - at[i - 1]) / (at[i] - at[i - 1] || 1)));
+  return { p: Vec.lerp(line[i - 1], line[i], t), d: Vec.norm(Vec.sub(line[i], line[i - 1])) };
+}
+
 /* A route as a line you can move along. Corners are rounded so a car can take them. */
 function createPath(pts, r) {
   r = r || 10;
@@ -33,8 +42,15 @@ function createPath(pts, r) {
     while (i < at.length - 1 && s > at[i]) i++;
     return Vec.lerp(pts[i - 1], pts[i], (s - at[i - 1]) / (at[i] - at[i - 1] || 1));
   };
+  /* streets on a real map bend every few metres, so there the car follows a running average instead */
+  const bendy = pts.some((p, i) => i && Vec.dist(p, pts[i - 1]) < 2.2 * r);
   function pos(s) {
     s = Math.min(len, Math.max(0, s));
+    if (bendy) {
+      const w = Math.min(7, s, len - s);
+      const [a, b, c, d, e] = [-w, -w / 2, 0, w / 2, w].map(k => raw(s + k));
+      return [(a[0] + 2 * b[0] + 2 * c[0] + 2 * d[0] + e[0]) / 8, (a[1] + 2 * b[1] + 2 * c[1] + 2 * d[1] + e[1]) / 8];
+    }
     for (let i = 1; i < pts.length - 1; i++)
       if (Math.abs(s - at[i]) < r) {
         const t = (s - at[i] + r) / (2 * r),

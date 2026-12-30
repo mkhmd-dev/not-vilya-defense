@@ -206,7 +206,7 @@ function createFilm(engine, world, view) {
     });
 
   /* ---- framing: phones turn the map so the route runs up the screen, and keep the words below it ---- */
-  const swing = () => (view.portrait ? 0.74 : 0);
+  const swing = view.swing;
   const room = () => (view.portrait ? [0.07, 0.19, 0.93, 0.62] : [0.39, 0.13, 0.95, 0.84]);
   const memo = new Map();
   function fitTo(name, pts, az, el, fov, box) {

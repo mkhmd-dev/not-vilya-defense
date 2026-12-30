@@ -277,47 +277,83 @@ function createEngine(canvas, opts) {
     g.setIndex(new THREE.BufferAttribute(mesh.idx, 1));
     add(g, program(CITY_VERT, CITY_FRAG, Object.assign({ uTag: val(tex) }, U), { side: THREE.FrontSide }), 0, box);
 
-    /* street cameras */
-    const n = city.cams.length,
-      cg = plate(0),
-      P = inst(cg, 'iP', n, 4),
-      Q = inst(cg, 'iR', n, 4);
-    cg.instanceCount = n;
-    city.cams.forEach((c, i) => {
-      P.setXYZW(i, c.p[0], c.p[1], c.dir[0], c.dir[1]);
-      Q.setXYZW(i, c.range, c.half, c.phase, 0);
-    });
+    /* street cameras: a neat cone each in the made-up city, the true view on a real map */
+    const n = city.cams.length;
     const cu = Object.assign({}, U, {
-        uCol: val(v3(...INK.eye)),
-        uAmt: val(v2(0.4, 0.8)),
-        uSweep: val(opts.still ? 0 : 0.05),
-      }),
-      cone = add(cg, program(CONE_VERT, CONE_FRAG, cu, over(false)), 10, box);
-    const eyes = marks(n, { lim: [1.6, 9], order: 32, grow: true }, box);
+      uCol: val(v3(...INK.eye)),
+      uAmt: val(v2(0.4, 0.8)),
+      uSweep: val(opts.still ? 0 : 0.05),
+    });
+    const parts = [];
+    let hot;
+    if (city.real) {
+      const spots = city.cams.flatMap(c => [c.p, ...c.fan]);
+      const vg = new THREE.BufferGeometry();
+      const seen = new THREE.BufferAttribute(new Float32Array(spots.length * 2), 2);
+      const faces = [];
+      let k = 0;
+      city.cams.forEach(c => {
+        const mid = k++;
+        c.fan.forEach((p, i) => {
+          seen.setX(k, Math.min(1, Vec.dist(p, c.p) / c.range));
+          if (i) faces.push(mid, k - 1, k);
+          k++;
+        });
+      });
+      vg.setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array(spots.flatMap(p => [p[0], 0.5, p[1]])), 3),
+      );
+      vg.setAttribute('aView', seen);
+      vg.setIndex(faces);
+      parts.push(add(vg, program(VIEW_VERT, VIEW_FRAG, cu, over(false)), 10, box));
+      const rim = c => {
+        const all = c.all ? c.fan : [c.p, ...c.fan, c.p];
+        return all.slice(1).map((p, i) => [all[i][0], 0.55, all[i][1], p[0], 0.55, p[1], 0, 1]);
+      };
+      const calm = lines({ colour: INK.eye, w: [0.2, 0.9, 1.6, 3], glow: 0.12, order: 11 }, box).set(
+        city.cams.flatMap(rim),
+      );
+      const loud = lines({ colour: INK.alarm, w: [0.3, 1.4, 2.4, 6], glow: 0.35, order: 12 }, box);
+      parts.push({
+        set visible(v) {
+          calm.show(v ? cu.uAmt.value.y * 0.75 : 0);
+        },
+      });
+      hot = (ids, amount, also) => {
+        let i = 0;
+        city.cams.forEach(c => {
+          const v = ids && ids.includes(c.id) ? amount : also && also.includes(c.id) ? amount * 0.5 : 0;
+          for (let j = 0; j <= c.fan.length; j++) seen.setY(i++, v);
+        });
+        seen.needsUpdate = true;
+        const red = [...new Set([...(ids || []), ...(also || [])])].map(id => city.cams[id]);
+        loud.set(red.flatMap(rim)).show(red.length ? amount : 0);
+      };
+    } else {
+      const cg = plate(0);
+      const P = inst(cg, 'iP', n, 4);
+      const Q = inst(cg, 'iR', n, 4);
+      cg.instanceCount = n;
+      city.cams.forEach((c, i) => {
+        P.setXYZW(i, c.p[0], c.p[1], c.dir[0], c.dir[1]);
+        Q.setXYZW(i, c.range, c.half, c.phase, 0);
+      });
+      parts.push(add(cg, program(CONE_VERT, CONE_FRAG, cu, over(false)), 10, box));
+      hot = (ids, amount, also) => {
+        for (let i = 0; i < n; i++) Q.setW(i, 0);
+        (also || []).forEach(i => Q.setW(i, amount * 0.5));
+        (ids || []).forEach(i => Q.setW(i, amount));
+        Q.needsUpdate = true;
+      };
+    }
+    const eyes = marks(Math.max(n, 1), { lim: [city.real ? 3 : 1.6, 9], order: 32, grow: true }, box);
     city.cams.forEach((c, i) => eyes.put(i, c.p[0], 6.5, c.p[1], 2.1, INK.white, 1, 0));
     eyes.flush();
 
     /* lamps, and posts to hold up the nearest ones */
-    const spots = [];
-    for (const e of city.edges) {
-      if (e.s0 == null || Math.hypot(...city.nodes[e.a].p) > (small ? 430 : 580)) continue;
-      const A = city.nodes[e.a].p,
-        d = e.dir,
-        w = [-d[1], d[0]],
-        t = e.half - (e.avenue ? 4.6 : 3.3) + 0.6;
-      for (let s = LAMP_GAP / 2; s < e.s1 - 1; s += LAMP_GAP)
-        if (s > e.s0 + 1)
-          for (const sd of [-1, 1]) spots.push(Vec.add(Vec.add(A, Vec.mul(d, s)), Vec.mul(w, sd * t)));
-    }
-    city.squares.forEach(b => {
-      const R = rng(b.id);
-      inset(b.line, 9).forEach((p, i, q) => {
-        const z = q[(i + 1) % q.length],
-          m = Math.max(2, Math.round(Vec.dist(p, z) / 21));
-        for (let k = 0; k < m; k++) spots.push(Vec.lerp(p, z, (k + 0.3 + R() * 0.4) / m));
-      });
-    });
-    const lamps = marks(spots.length, { lim: [0.8, 46], order: 8, depth: true, far: 900 }, box);
+    const spots = small ? city.lamps.filter(p => Math.hypot(...p) < 430) : city.lamps;
+    const lamps = marks(Math.max(spots.length, 1), { lim: [0.8, 46], order: 8, depth: true, far: 900 }, box);
     spots.forEach((p, i) => lamps.put(i, p[0], 6.3, p[1], 2.3, [1, 0.985, 0.955], 0.8, 2));
     lamps.flush();
     const near = city.opening ? spots.filter(p => Vec.dist(p, city.opening.p) < 190) : [];
@@ -329,30 +365,29 @@ function createEngine(canvas, opts) {
       .show(1);
 
     /* people in the squares */
-    const folk = [],
-      R = rng(4242);
-    for (const b of city.squares)
-      for (let k = 0; k < 54; k++) {
-        const i = (R() * b.line.length) | 0,
-          p = Vec.lerp(b.c, Vec.lerp(b.line[i], b.line[(i + 1) % b.line.length], R()), Math.sqrt(R()) * 0.92);
-        folk.push({
-          p,
-          a: R() * 6.28,
-          r: 0.6 + R() * 2.2,
-          s: (R() < 0.5 ? 0 : 0.05 + R() * 0.1) * (R() < 0.5 ? 1 : -1),
-          h: 0.84 + R() * 0.12,
-        });
-      }
+    const R = rng(4242);
+    const folk = city.folk.map(p => ({
+      p,
+      a: R() * 6.28,
+      r: 0.6 + R() * 2.2,
+      s: (R() < 0.5 ? 0 : 0.05 + R() * 0.1) * (R() < 0.5 ? 1 : -1),
+      h: 0.84 + R() * 0.12,
+    }));
     const people = marks(Math.max(folk.length, 1), { lim: [0.9, 200], order: 7, depth: true, far: 620 }, box);
 
-    /* other people's cars: a pair of lights wandering from street to street */
-    const road = city.edges.filter(e => e.s0 != null && Math.hypot(...city.nodes[e.a].p) < 520),
-      traffic = Array.from({ length: small ? 44 : 84 }, () => {
-        const e = road[(R() * road.length) | 0],
-          f = R() < 0.5;
-        return { e, f, s: R() * e.len, v: 6 + R() * 6, lane: 1.7 + R() * 0.5 };
-      });
-    const lights = marks(traffic.length * 2, { lim: [0.7, 26], order: 9, depth: true, far: 1100 }, box);
+    /* other people's cars: a pair of lights wandering from street to street, the right way down one-way roads */
+    const road = city.edges.filter(e => e.open && Math.hypot(...city.nodes[e.a].p) < 520);
+    const traffic = Array.from({ length: road.length ? (small ? 44 : 84) : 0 }, () => {
+      const e = road[(R() * road.length) | 0];
+      return {
+        e,
+        f: e.one || R() < 0.5,
+        s: R() * e.len,
+        v: 6 + R() * 6,
+        lane: Math.min(1.7 + R() * 0.5, e.half * 0.5),
+      };
+    });
+    const lights = marks(Math.max(traffic.length * 2, 1), { lim: [0.7, 26], order: 9, depth: true, far: 1100 }, box);
 
     const w = {
       city,
@@ -364,13 +399,12 @@ function createEngine(canvas, opts) {
       box,
       cones(fill, outline) {
         cu.uAmt.value.set(fill, outline);
-        cone.visible = fill + outline > 0.004;
+        parts.forEach(m => {
+          m.visible = fill + outline > 0.004;
+        });
       },
-      hot(ids, amount) {
-        for (let i = 0; i < n; i++) Q.setW(i, 0);
-        (ids || []).forEach(i => Q.setW(i, amount));
-        Q.needsUpdate = true;
-      },
+      /* turn cameras red: `ids` fully, `also` half */
+      hot,
       /* tag buildings: r = overlooks the street, g = sees it for a moment, b = on the list */
       tag(id, r, g, b) {
         const i = id * 4;
@@ -401,29 +435,25 @@ function createEngine(canvas, opts) {
         people.flush();
         traffic.forEach((c, i) => {
           c.s += c.v * dt;
-          let E = c.e;
-          if (c.s > E.len) {
-            const at = c.f ? E.b : E.a,
-              from = c.f ? E.a : E.b,
-              next = city.nodes[at].nb.filter(
-                ([m, id]) => m !== from && city.edges[id].s0 != null && Math.hypot(...city.nodes[m].p) < 560,
-              );
+          if (c.s > c.e.len) {
+            const at = c.f ? c.e.b : c.e.a;
+            const next = city.nodes[at].nb
+              .map(([, id]) => city.edges[id])
+              .filter(e => e.open && e !== c.e && Math.hypot(...city.nodes[e.a].p) < 560);
             if (next.length) {
-              const [, id] = next[((c.s * 97 + i) % next.length) | 0];
-              c.s = 0;
-              c.e = E = city.edges[id];
-              c.f = E.a === at;
-            } else {
-              c.f = !c.f;
-              c.s = 0;
-            }
+              c.e = next[((c.s * 97 + i) | 0) % next.length];
+              c.f = c.e.a === at;
+            } else if (city.real) {
+              c.e = road[((c.s * 97 + i) | 0) % road.length];
+              c.f = true;
+            } else c.f = !c.f;
+            c.s = 0;
           }
-          const A = city.nodes[c.f ? E.a : E.b].p,
-            B = city.nodes[c.f ? E.b : E.a].p,
-            d = Vec.norm(Vec.sub(B, A)),
-            q = [-d[1], d[0]],
-            x = A[0] + d[0] * c.s + q[0] * c.lane,
-            z = A[1] + d[1] * c.s + q[1] * c.lane;
+          const m = onLine(c.e, c.f ? c.s : c.e.len - c.s);
+          const d = c.f ? m.d : [-m.d[0], -m.d[1]];
+          const drive = city.leftHand ? -1 : 1;
+          const x = m.p[0] - d[1] * c.lane * drive;
+          const z = m.p[1] + d[0] * c.lane * drive;
           lights.put(i * 2, x + d[0] * 2, 0.8, z + d[1] * 2, 1.7, [1, 0.985, 0.95], 0.95, 2);
           lights.put(i * 2 + 1, x - d[0] * 2, 0.8, z - d[1] * 2, 1.0, [0.8, 0.78, 0.86], 0.5, 2);
         });

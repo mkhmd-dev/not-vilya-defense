@@ -4,7 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Not Vilya Defense</title>
-<meta name="description" content="An open-source night city you scroll through like a film, with a working route planner that keeps clear of cameras and rooftops. Not made by Vilya Defense.">
+<meta name="description" content="An open-source night city you scroll through like a film, then a route planner that keeps clear of street cameras on real maps. Not made by Vilya Defense.">
+<meta name="author" content="mkhmd.uk">
+<link rel="author" href="https://mkhmd.uk">
+<link rel="canonical" href="https://mkhmd-dev.github.io/not-vilya-defense/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mkhmd-dev.github.io/not-vilya-defense/">
+<meta property="og:title" content="Not Vilya Defense">
+<meta property="og:description" content="A 3D night city you scroll through like a film, and a route planner that dodges street cameras on a real map of Westminster. Open source.">
+<meta property="og:image" content="https://mkhmd-dev.github.io/not-vilya-defense/docs/opening.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Not Vilya Defense","url":"https://mkhmd-dev.github.io/not-vilya-defense/","codeRepository":"https://github.com/mkhmd-dev/not-vilya-defense","license":"https://opensource.org/licenses/MIT","author":{"@type":"Person","name":"mkhmd","url":"https://mkhmd.uk","sameAs":["https://github.com/mkhmd-dev"]}}
+</script>
 <meta name="theme-color" content="#06060b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306060b'/%3E%3Cpath d='M6 5 28 13A23.4 23.4 0 0 1 17.7 25.3Z' fill='%23f4f3f8'/%3E%3Ccircle cx='8.5' cy='24' r='3.6' fill='%23ea18d4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -20,8 +32,9 @@
     <span>Not Vilya Defense</span>
   </a>
   <nav aria-label="Main">
-    <a href="#planner">Plan a route</a>
-    <a href="#code">Open source</a>
+    <a class="plan" href="#planner">Plan a route</a>
+    <a href="https://github.com/mkhmd-dev/not-vilya-defense" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://mkhmd.uk" target="_blank" rel="author noopener">mkhmd.uk</a>
   </nav>
 </header>
 
@@ -44,7 +57,7 @@
 
       <article class="beat hero" data-secs="6">
         <h1>Plan your route by who can see it.</h1>
-        <p>An open-source city with street cameras, nosy rooftops, and a route planner that dodges both.</p>
+        <p>A film you scroll through, then a route planner that dodges street cameras. Try it on the real Westminster.</p>
         <p class="sorry">Your browser has 3D graphics switched off, so this is the story without the city. Turning on hardware acceleration in the browser’s settings usually brings it back.</p>
         <div class="row">
           <button class="btn solid" type="button" data-play><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" fill="currentColor"/></svg>Play the film</button>
@@ -67,11 +80,30 @@
     </div>
   </section>
 
-  <!-- ================= THE PLANNER (js/planner.js) ================= -->
-  <section id="planner" aria-labelledby="planner-title">
+  <!-- ================= THE PLANNER (js/planner.js) =================
+       data-for="real" shows on real maps, data-for="made" in the made-up city. -->
+  <section id="planner" class="real" aria-labelledby="planner-title">
     <div class="pin">
+      <div id="names" aria-hidden="true"></div>
+      <p id="street" aria-hidden="true"></p>
       <button class="flag" id="pin-a" type="button" aria-label="Start. Drag, or use the arrow keys, to move it."><span>Start</span></button>
       <button class="flag" id="pin-b" type="button" aria-label="Finish. Drag, or use the arrow keys, to move it."><span>Finish</span></button>
+
+      <div class="places" role="group" aria-label="Which map">
+        <button type="button" id="place-home" aria-pressed="false">Westminster</button>
+        <button type="button" id="place-other" aria-pressed="false">Anywhere</button>
+        <button type="button" id="place-made" aria-pressed="true">Made-up city</button>
+        <form id="search" role="search" hidden>
+          <input id="where" type="search" aria-label="A town, a street or a landmark" placeholder="A town, a street, a landmark" autocomplete="off" enterkeyhint="search">
+          <button class="btn solid" type="submit">Go</button>
+        </form>
+      </div>
+
+      <div class="look" role="group" aria-label="Move the map">
+        <button type="button" id="closer" aria-label="Closer"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg></button>
+        <button type="button" id="further" aria-label="Further away"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h12"/></svg></button>
+        <button type="button" id="spin" aria-label="Turn the map"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 8A5.5 5.5 0 1 1 11 3.4M11.3 0.8v3h-3"/></svg></button>
+      </div>
 
       <div class="panel">
         <h2 id="planner-title">Now you plan one.</h2>
@@ -80,17 +112,21 @@
         <fieldset>
           <legend>Keep clear of</legend>
           <label><input type="checkbox" id="avoid-cams" checked><span>Cameras</span></label>
-          <label><input type="checkbox" id="avoid-hot"><span>Rooftops</span></label>
-          <label><input type="checkbox" id="avoid-sites"><span>Sanctioned addresses</span></label>
+          <label data-for="real"><input type="checkbox" id="avoid-main"><span>Main roads</span></label>
+          <label data-for="made" hidden><input type="checkbox" id="avoid-hot"><span>Rooftops</span></label>
+          <label data-for="made" hidden><input type="checkbox" id="avoid-sites"><span class="sites">Sanctioned addresses</span></label>
         </fieldset>
 
         <table>
-          <thead><tr><td></td><th scope="col">Your route</th><th scope="col">Shortest</th></tr></thead>
+          <thead><tr><td></td><th scope="col">Your route</th><th scope="col">Usual route</th></tr></thead>
           <tbody>
             <tr><th scope="row">Cameras</th><td id="r-cams">0</td><td id="d-cams">0</td></tr>
-            <tr><th scope="row">Rooftops</th><td id="r-hot">0</td><td id="d-hot">0</td></tr>
-            <tr><th scope="row"><span>Sanctioned </span>addresses</th><td id="r-sites">0</td><td id="d-sites">0</td></tr>
-            <tr><th scope="row">Drive time</th><td id="r-time">0:00</td><td id="d-time">0:00</td></tr>
+            <tr data-for="made" hidden><th scope="row">Rooftops</th><td id="r-hot">0</td><td id="d-hot">0</td></tr>
+            <tr data-for="made" hidden><th scope="row"><span>Sanctioned </span>addresses</th><td id="r-sites">0</td><td id="d-sites">0</td></tr>
+            <tr data-for="real"><th scope="row">Main roads</th><td id="r-main">0</td><td id="d-main">0</td></tr>
+            <tr data-for="real"><th scope="row">Turns</th><td id="r-turns">0</td><td id="d-turns">0</td></tr>
+            <tr data-for="real"><th scope="row">Distance</th><td id="r-len">0</td><td id="d-len">0</td></tr>
+            <tr data-for="made" hidden><th scope="row">Drive time</th><td id="r-time">0:00</td><td id="d-time">0:00</td></tr>
           </tbody>
         </table>
 
@@ -98,9 +134,10 @@
           <button class="btn solid" type="button" id="drive">Drive it</button>
           <button class="btn" type="button" id="trouble">Block the road ahead</button>
           <button class="btn quiet" type="button" id="reopen" hidden>Reopen all roads</button>
-          <button class="btn quiet" type="button" id="new-city">New city</button>
+          <button class="btn quiet" type="button" id="new-city" data-for="made" hidden>New city</button>
         </div>
         <p class="status" id="status" role="status"></p>
+        <p class="credit" data-for="real">Real map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. It only knows the cameras volunteers have mapped.</p>
       </div>
     </div>
   </section>
@@ -109,10 +146,11 @@
   <section id="code" aria-labelledby="code-title">
     <h2 id="code-title">Available to <em>anyone with a browser.</em></h2>
     <p>Download the folder and double-click <code>index.html</code>. There is nothing to install, nothing to build and no account to make. The licence is MIT, so take it apart.</p>
-    <div class="row"><a class="btn solid" id="repo" href="#top" hidden>View it on GitHub</a><a class="btn" href="#top">Back to the start</a></div>
+    <div class="row"><a class="btn solid" href="https://github.com/mkhmd-dev/not-vilya-defense" target="_blank" rel="noopener">View it on GitHub</a><a class="btn" href="https://mkhmd.uk" target="_blank" rel="author noopener">mkhmd.uk</a><a class="btn quiet" href="#top">Back to the start</a></div>
+
     <footer>
       <p>An independent project. Not made by, connected to or endorsed by Vilya Ltd.</p>
-      <p>The city, its cameras and its addresses are invented. The route-finding is real.</p>
+      <p>The film’s city is invented. Westminster is real, from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
     </footer>
   </section>
 </main>
@@ -125,9 +163,12 @@
 <!-- Plain scripts, in order, on purpose: the page works from a double-click. -->
 <script src="config.js"></script>
 <script src="vendor/three.min.js"></script>
+<script src="maps/westminster.js"></script>
 <script src="js/city.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/mesh.js"></script>
+<script src="js/realmap.js"></script>
+<script src="js/realmesh.js"></script>
 <script src="js/shaders.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/path.js"></script>

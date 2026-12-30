@@ -60,7 +60,7 @@ void main(){
   float rd = 1e6;
   for (int i = 0; i < 14; i++) { if (i >= uSegN) break; vec2 a = uSeg[i].xy, q = uSeg[i].zw - a, r = vP.xz - a; r -= q * clamp(dot(r, q) / max(dot(q, q), 1e-3), 0., 1.); rd = min(rd, dot(r, r)); }
   rd = sqrt(rd);
-  float neon = uNeon * exp(-max(vP.y - 1., 0.) / 6.5) * (T >= 7 && T <= 10 ? .62 * exp(-rd / 3.6) + .20 * exp(-rd / 13.) : .62 * exp(-max(rd - 5., 0.) / 5.5));
+  float neon = uNeon * exp(-max(vP.y - 1., 0.) / 6.5) * (T >= 7 && T != 11 ? .62 * exp(-rd / 3.6) + .20 * exp(-rd / 13.) : .62 * exp(-max(rd - 5., 0.) / 5.5));
   vec2 hp = vP.xz - uCar.xy; float hf = dot(hp, uCar.zw), hl = abs(hp.x * uCar.w - hp.y * uCar.z);
   float head = uHead * smoothstep(1.5, 6., hf) * exp(-hf / 24.) * smoothstep(.50, .10, hl / (hf + 3.)) * exp(-max(vP.y - .6, 0.) / 2.4);
 
@@ -129,7 +129,7 @@ void main(){
       live = mix(vec3(0.), vec3(1., .96, .90) * step(rr, .13) * (.4 + .5 * rnd(bi, 51., seed)), d);
       line = max(line, (band(cu, .66, fu) * band(vE.z - 2.0, .98, fv) * inb - d) * .5 * clamp(1.1 - px * 1.6, 0., 1.));
     }
-    if (T == 4) {                                               // skylights
+    if (T == 4 && flag < 1.5) {                                 // skylights
       vec2 q = vE.xz, c = floor(q / 4.6), z = q - (c + .5) * 4.6; float fr = fwidth(q.x) + fwidth(q.y) + 1e-4;
       plan = mix(plan, vec3(.31, .305, .36), .55 * step(rnd(c.x, c.y, seed), .2) * band(z.x, .5, fr) * band(z.y, .72, fr) * step(1.2, min(min(vE.x, vE.y), min(vE.z, vE.w))));
     }
@@ -139,12 +139,16 @@ void main(){
     vec3 M = uAlarm * (T == 4 ? .74 : .54 + .4 * sun) + line * .3; plan = mix(plan, M, vTag.b); live = mix(live, M, vTag.b);
   }
   else if (T == 7) {                                            /* ---- streets ---- */
-    float s = vE.x, t = vE.y, at = abs(t), front = flag > .5 ? 13.2 : 8.7, walk = flag > .5 ? 4.6 : 3.3, road = front - walk;
+    bool real = flag > 1.5, paved = flag > 2.5 && flag < 3.5, oneWay = flag > 3.5;       // 2 a road, 3 a pavement, 4 a one-way road
+    float s = vE.x, t = vE.y, at = abs(t), walk = flag > .5 ? 4.6 : 3.3, road = real ? seed / 100. : (flag > .5 ? 13.2 : 8.7) - walk, front = real ? road + 3.4 : road + walk;
     float fs = fwidth(s) + 1e-4, ft = fwidth(t) + 1e-4;
     float ds = mod(s, GAP) - GAP * .5, pool = exp(-(ds * ds + pow(at - road - .4, 2.) * 1.15) / 40.) + .16 * exp(-ds * ds / 120.);
-    float w = clamp((at - road) / ft + .5, 0., 1.), kerb = band(at - road, .09, ft), ends = min(s - vE.z, vE.w - s);
-    float dash = band(t, .085, ft) * band(fract(s / 7.6) * 7.6 - 3.8, 1.55, fs) * step(6., ends);
-    float zebra = band(ends - 3.0, 1.55, fs) * band(fract(t / 1.15) * 1.15 - .575, .29, ft) * step(at, road - .5);
+    float w = paved ? 1. : real ? 0. : clamp((at - road) / ft + .5, 0., 1.), ends = min(s - vE.z, vE.w - s);
+    if (real) { pool *= .62; neon *= .62; }                     // real streets are narrower, so the same light goes further
+    float kerb = real ? (paved ? 0. : band(at - road + .12, .10, ft) * smoothstep(1., 6., ends)) : band(at - road, .09, ft);
+    float dash = paved || oneWay ? 0. : band(t, .085, ft) * band(fract(s / 7.6) * 7.6 - 3.8, 1.55, fs) * step(6., ends);
+    float zebra = real ? 0. : band(ends - 3.0, 1.55, fs) * band(fract(t / 1.15) * 1.15 - .575, .29, ft) * step(at, road - .5);
+    if (oneWay) dash = band(fract(s / 26.) * 26. - 13. + at * 1.1, .30, fs + ft) * step(at, min(1.5, road * .55)) * step(5., ends);          // an arrow, pointing the way you may go
     float grain = noise(vP.xz * .34) * .6 + noise(vP.xz * 1.9) * .4;
     float slabs = close * (band(fract(s / 1.1) * 1.1 - .55, .022, fs) + band(fract(at / .8) * .8 - .4, .022, ft));
     plan = mix(vec3(.060, .060, .085), vec3(.100, .099, .130), w) + vec3(.30, .295, .335) * (pool * .20 + .30 * smoothstep(.40, .88, noise(vP.xz * .021)) * (1. - .5 * w));
@@ -172,7 +176,7 @@ void main(){
   }
   else if (T == 8) {                                            /* ---- crossings ---- */
     float d1 = length(vE.xy), d2 = length(vE.zw), d = min(d1, d2), f = fwidth(d) + 1e-4;
-    float w = 1. - clamp((d - 3.3) / f + .5, 0., 1.), pool = exp(-d1 * d1 / 64.) + exp(-d2 * d2 / 64.);
+    float w = flag > 2.5 ? 1. : flag > 1.5 ? 0. : 1. - clamp((d - 3.3) / f + .5, 0., 1.), pool = flag > 1.5 ? .22 : exp(-d1 * d1 / 64.) + exp(-d2 * d2 / 64.);
     float grain = noise(vP.xz * .34) * .6 + noise(vP.xz * 1.9) * .4;
     plan = mix(vec3(.060, .060, .085), vec3(.100, .099, .130), w) + vec3(.30, .295, .335) * (pool * .16 + .07 + .36 * smoothstep(.40, .88, noise(vP.xz * .021))) + uRoute * neon * .55;
     vec3 ground = mix(vec3(.118, .118, .140) * (.55 + .75 * grain), vec3(.265, .262, .285), w);
@@ -189,6 +193,20 @@ void main(){
     vec2 q = vE.xy, fq = fwidth(q) + 1e-4;
     plan = vec3(.074, .074, .100) + vec3(.050) * (band((fract(q.x / 9.) - .5) * 9., .06, fq.x) + band((fract(q.y / 9.) - .5) * 9., .06, fq.y)) * clamp(1. - px * .7, 0., 1.);
     live = vec3(.012, .012, .018);
+  }
+  else if (T == 12) {                                           /* ---- open ground on a real map ---- */
+    float grain = noise(vP.xz * .22), slabs = (band((fract(vP.x / 3.2) - .5) * 3.2, .05, fwidth(vP.x) + 1e-4) + band((fract(vP.z / 3.2) - .5) * 3.2, .05, fwidth(vP.z) + 1e-4)) * clamp(1.1 - px * 1.1, 0., 1.) * flag;
+    plan = mix(vec3(.086, .085, .114), vec3(.108, .107, .140), flag) * (.86 + .28 * grain) + vec3(.045) * slabs + uRoute * neon * .5;
+    live = mix(vec3(.10, .10, .115), vec3(.19, .188, .205), flag) * (.7 + .5 * grain) * (vec3(.16, .16, .20) + vec3(1., .985, .965) * .16 * uExpo + head * 2.6) + uRoute * neon * .4;
+  }
+  else if (T == 13) {                                           /* ---- parks: treetops from above ---- */
+    float trees = noise(vP.xz * .13) * .55 + noise(vP.xz * .41) * .45, crown = smoothstep(.46, .62, trees);
+    plan = mix(vec3(.066, .088, .090), vec3(.108, .142, .138), crown) * (.8 + .4 * noise(vP.xz * 1.1));
+    live = mix(vec3(.012, .017, .018), vec3(.026, .036, .036), crown) + uRoute * neon * .2;
+  }
+  else if (T == 14) {                                           /* ---- water ---- */
+    float wave = noise(vP.xz * vec2(.05, .16) + uTime * .05) * .6 + noise(vP.xz * vec2(.17, .5) - uTime * .08) * .4;
+    plan = vec3(.050, .058, .092) + vec3(.050, .056, .076) * smoothstep(.56, .70, wave); live = vec3(.010, .013, .024) + vec3(.09, .09, .10) * smoothstep(.62, .78, wave);
   }
   else {                                                        /* ---- parked cars ---- */
     plan = vec3(.10, .098, .13) * (.7 + .6 * sun); live = vec3(.060, .060, .074) * (.45 + 1.4 * sun) * uExpo + vec3(.3) * head + uRoute * neon * .3; line *= .7;
@@ -281,17 +299,26 @@ void main(){
   o = vec4(mix(uCol, uAlarm, vHot) * mix(.72, 1.05, ln) * a, a * .9);
 }`;
 
+/* ---- the same for a real map, where the view stops at real walls ---- */
+const VIEW_VERT = `
+precision highp float; uniform mat4 viewMatrix, projectionMatrix; uniform vec4 uGrow; uniform vec2 uFocus, uFog;
+in vec3 position; in vec2 aView; /* distance out from the camera 0..1, alarm */ out float vOut; flat out float vHot; out float vIn;
+void main(){ vOut = aView.x; vHot = aView.y; vIn = clamp((uGrow.z - distance(position.xz, uGrow.xy)) / 40., 0., 1.) * (1. - smoothstep(uFog.x, uFog.y, distance(position.xz, uFocus))); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
+const VIEW_FRAG = `
+precision highp float; uniform vec3 uCol, uAlarm; uniform vec2 uAmt; in float vOut; flat in float vHot; in float vIn; layout(location = 0) out vec4 o;
+void main(){ float a = mix(uAmt.x, .62, vHot) * mix(1., .45, vOut) * vIn; o = vec4(mix(uCol, uAlarm, vHot) * .74 * a, a * .9); }`;
+
 /* ---- small marks that always face you: camera diamonds, dots, lamps, people ---- */
 const MARK_VERT = `
 precision highp float;
-uniform mat4 viewMatrix, projectionMatrix; uniform vec2 uRes, uLim; uniform float uPx, uFar; uniform vec4 uGrow;
+uniform mat4 viewMatrix, projectionMatrix; uniform vec2 uRes, uLim, uFocus, uFog; uniform float uPx, uFar; uniform vec4 uGrow;
 in vec2 position; in vec4 iP; /* x, y, z, radius */ in vec4 iC; in float iK;
 out vec2 vQ; flat out vec4 vC; flat out float vR; flat out int vK;
 void main(){
   vec4 q = viewMatrix * vec4(iP.xyz, 1.), c = projectionMatrix * q; float k = projectionMatrix[1][1] * uRes.y * .5;
   float r = clamp(iP.w * k / c.w, uLim.x * uPx, uLim.y * uPx); vR = r; vQ = position * (r + 2. * uPx); vC = iC; vK = int(iK + .5);
   vC.a *= 1. - smoothstep(uFar, uFar * 1.35, -q.z);
-  if (uGrow.w > .5) vC.a *= clamp((uGrow.z - distance(iP.xz, uGrow.xy)) / 30., 0., 1.);
+  if (uGrow.w > .5) vC.a *= clamp((uGrow.z - distance(iP.xz, uGrow.xy)) / 30., 0., 1.) * (1. - smoothstep(uFog.x, uFog.y, distance(iP.xz, uFocus)));
   gl_Position = vC.a < .004 || q.z > -.5 ? vec4(2., 2., 2., 1.) : vec4(c.xy + vQ / (uRes * .5) * c.w, c.zw);
 }`;
 const MARK_FRAG = `

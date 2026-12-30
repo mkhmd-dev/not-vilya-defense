@@ -256,6 +256,7 @@ main {
   margin-top: 20px;
   width: 23em;
   max-width: calc(100vw - 2 * var(--edge));
+  text-wrap: pretty;
 }
 .hero .row {
   margin-top: 26px;
@@ -655,6 +656,166 @@ main {
   visibility: visible;
 }
 
+/* which map */
+.places {
+  position: absolute;
+  z-index: 2;
+  left: var(--edge);
+  top: calc(84px + env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  width: 344px;
+}
+.places > button {
+  appearance: none;
+  flex: 1 1 auto;
+  max-width: 46%;
+  min-height: 42px;
+  padding: 3px 12px 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  margin-left: -1.5px;
+  background: rgba(6, 6, 11, 0.6);
+  color: var(--text);
+  font: 600 15px/1.15 var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.places > button:first-child {
+  margin-left: 0;
+  border-radius: 6px 0 0 6px;
+}
+.places > button:nth-child(3) {
+  border-radius: 0 6px 6px 0;
+}
+.places > button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.places > button[aria-pressed='true'] {
+  background: var(--text);
+  color: #0a0a10;
+  border-color: var(--text);
+}
+.places form {
+  display: flex;
+  gap: 8px;
+  flex: 1 0 100%;
+  margin-top: 8px;
+}
+.places input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 3px 14px 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  background: rgba(6, 6, 11, 0.86);
+  color: #fff;
+  font: 400 16px/1 var(--font);
+}
+.places input::placeholder {
+  color: var(--soft);
+}
+.places input::-webkit-search-cancel-button {
+  filter: invert(1);
+}
+
+/* closer, further, turn */
+.look {
+  position: absolute;
+  z-index: 2;
+  right: var(--edge);
+  bottom: clamp(24px, 6vh, 64px);
+  display: grid;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+}
+.look button {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: rgba(6, 6, 11, 0.66);
+  color: #fff;
+  cursor: pointer;
+}
+.look button + button {
+  border-top: 1px solid var(--rule);
+}
+.look button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.look svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* street names */
+#names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#names span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 600 13px/1 var(--font);
+  color: #e9e7f0;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.35s;
+  text-shadow:
+    0 0 3px #06060b,
+    0 0 6px #06060b,
+    0 0 10px #06060b;
+  transform-origin: 0 0;
+}
+#names span.show {
+  opacity: 0.92;
+}
+#street {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 8px 12px 5px;
+  border-radius: 5px;
+  background: #0a0a10;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.credit {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--soft);
+}
+#planner .pin {
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#planner .panel,
+.places {
+  cursor: auto;
+}
+
 /* ---- the end ---- */
 #code {
   position: relative;
@@ -683,6 +844,13 @@ code {
   font: inherit;
   font-weight: 700;
   color: #fff;
+}
+footer a {
+  text-decoration-color: rgba(255, 255, 255, 0.45);
+  text-underline-offset: 4px;
+}
+footer a:hover {
+  text-decoration-color: #fff;
 }
 footer {
   margin-top: clamp(40px, 9vh, 100px);
@@ -768,12 +936,15 @@ footer {
 /* ---- phones and tall windows: words below, picture above ---- */
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   .brand {
-    font-size: 16px;
     gap: 9px;
+    font-size: 16px;
+  }
+  .bar nav .plan {
+    display: none; /* the opening has a button for it */
   }
   .brand svg {
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
   }
   .bar nav {
     font-size: 15px;
@@ -905,7 +1076,26 @@ footer {
     white-space: nowrap;
   }
   .panel td:nth-child(3)::before {
-    content: 'shortest ';
+    content: 'usual ';
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .look {
+    bottom: auto;
+    top: calc(136px + env(safe-area-inset-top, 0px));
+  }
+  .panel td:nth-child(2) {
+    white-space: nowrap;
+  }
+  #planner.real .panel td:nth-child(2) {
+    font-size: 21px;
+    line-height: 26px;
+  }
+}
+@media (max-height: 720px) {
+  #planner.real .panel td:nth-child(2) {
+    font-size: 19px;
+    white-space: nowrap;
   }
 }
 @media (max-width: 400px), (max-height: 480px) {
@@ -917,12 +1107,6 @@ footer {
     font-size: 15px;
   }
 }
-@media (max-width: 400px) {
-  .bar nav a:last-child {
-    display: none;
-  }
-}
-
 /* ---- a phone on its side ---- */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .bar {
@@ -994,5 +1178,20 @@ footer {
   *::after {
     transition-duration: 0.01ms !important;
     animation: none !important;
+  }
+}
+
+/* a phone on its side has no room for the planner's title */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .places {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+  }
+  .panel h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .panel .credit {
+    margin-top: 5px;
+    font-size: 12px;
   }
 }

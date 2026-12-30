@@ -5,6 +5,12 @@
    for a picture of that moment, lets planner.js add to it, and draws it.
    ===================================================================== */
 (function () {
+  console.log(
+    '%cNot Vilya Defense%c  https://mkhmd.uk\nThe code: https://github.com/mkhmd-dev/not-vilya-defense',
+    'font: 700 18px sans-serif; color: #ea18d4',
+    'font: 14px sans-serif',
+  );
+
   const $ = s => document.querySelector(s),
     $$ = s => [...document.querySelectorAll(s)],
     root = document.documentElement,
@@ -17,11 +23,6 @@
     canvas = $('#city');
   root.style.setProperty('--beats', N);
   root.style.setProperty('--step', CONFIG.scrollPerBeat * 100 + 'svh');
-  if (CONFIG.repo) {
-    const a = $('#repo');
-    a.href = CONFIG.repo;
-    a.hidden = false;
-  }
 
   /* ---- captions: wrap each word so it can light up on its own ---- */
   const words = beats.map((b, i) => {
@@ -53,7 +54,15 @@
 
   /* ---- where scrolling has got to ---- */
   const quiet = matchMedia('(prefers-reduced-motion: reduce)');
-  const view = { portrait: false, aspect: 1.6, height: 800, still: quiet.matches, mx: 0, my: 0 };
+  const view = {
+    portrait: false,
+    aspect: 1.6,
+    height: 800,
+    still: quiet.matches,
+    mx: 0,
+    my: 0,
+    swing: () => (view.portrait ? 0.74 : 0),
+  }; // phones turn the map so routes run up the screen
   let marks = [
     [0, 0],
     [1, 1],
@@ -98,29 +107,40 @@
     odd = false;
 
   /* ---- build ---- */
-  const raise = seed => {
-    const city = furnish(makeCity(seed)),
-      mesh = buildMesh(city, [0, 0]);
-    if (seed === FILM.seed) stageFilm(city);
-    else settle(city);
+  const build = {
+    city(seed) {
+      const city = furnish(makeCity(seed));
+      const mesh = buildMesh(city, [0, 0]);
+      if (seed === FILM.seed) stageFilm(city);
+      else settle(city);
+      return populate(city, mesh);
+    },
+    map(map) {
+      const city = mapCity(map);
+      city.ends = map.ends;
+      return populate(city, buildRealMesh(city));
+    },
+  };
+  function populate(city, mesh) {
     const w = engine.addWorld(city, mesh);
     w.step(0, 0);
     return w;
-  };
+  }
   function start() {
     const small = Math.min(innerWidth, innerHeight) < 620;
     engine = createEngine(canvas, { small, samples: small ? 2 : 4, still: view.still });
-    world = raise(FILM.seed);
+    world = build.city(FILM.seed);
     engine.use(world);
     resize(true);
     film = createFilm(engine, world, view);
-    planner = createPlanner(engine, film, world, view, raise);
+    planner = createPlanner(engine, film, world, view, build);
     drawMap();
     makeLabels();
     measurePage();
     T = view.still ? hold(timeAt(scrollY)) : timeAt(scrollY);
     last = performance.now();
     requestAnimationFrame(tick);
+    setTimeout(() => planner.prepare(), 2600); // the real map, once the opening is running smoothly
   }
   function resize(force) {
     const w = canvas.clientWidth || innerWidth,
@@ -395,6 +415,7 @@
     if (cut) S.fade *= cut < 0.16 ? 1 - cut / 0.16 : clamp01((cut - 0.16) / 0.3);
     if (away) planner.frame(S, T, view.still ? 4 : time, dt, Math.max(0, marks[2][0] - scrollY));
     engine.render(S, view.still ? 4 : time);
+    if (S.after) S.after();
     captions();
     readout();
     place(S);
@@ -425,15 +446,6 @@
     },
     { passive: true },
   );
-  let press = null;
-  planEl.addEventListener('pointerdown', e => {
-    press = e.target.closest('.panel, .flag') ? null : [e.clientX, e.clientY];
-  });
-  planEl.addEventListener('pointerup', e => {
-    if (press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 8) planner.tap(e.clientX, e.clientY);
-    press = null;
-  });
-
   /* let the first words appear, then build the city behind them */
   requestAnimationFrame(() =>
     setTimeout(() => {

@@ -22,6 +22,9 @@ const FACE = {
   SQUARE: 9,
   COURT: 10,
   CAR: 11,
+  GROUND: 12,
+  GREEN: 13,
+  WATER: 14,
 };
 const LAMP_GAP = 25; // metres between street lamps
 const FLOOR = 3.25,
@@ -134,6 +137,17 @@ function Writer(cap) {
           idx[m++] = i + k;
         }
       }
+    },
+    /* a strip just inside a roof's edge; only its outer side counts as an edge */
+    rim(a, b, c, d, seed) {
+      if (n + 4 > cap) grow();
+      const E = p => [60, 60, far(p, a, b), 60];
+      const i = n;
+      for (const p of [a, b, c, d]) vert(p, E(p), 0, [0, 1, 0], FACE.TOP, seed, 0, 2);
+      const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
+      (up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).forEach(k => {
+        idx[m++] = i + k;
+      });
     },
     /* a box on the ground plan: centre, axis, half-length, half-width, from y0 to y1 */
     box(c, u, hl, hw, y0, y1, type, seed, bid) {
@@ -449,6 +463,30 @@ function buildMesh(city, centre) {
         nd.id,
         0,
       );
+    }
+  }
+  /* ---- lamps along the kerbs and round the squares, people in the squares ---- */
+  city.lamps = [];
+  city.folk = [];
+  for (const e of edges) {
+    if (e.s0 == null || Math.hypot(...nodes[e.a].p) > 580) continue;
+    const A = nodes[e.a].p;
+    const w = [-e.dir[1], e.dir[0]];
+    const t = e.half - (e.avenue ? 4.6 : 3.3) + 0.6;
+    for (let s = LAMP_GAP / 2; s < e.s1 - 1; s += LAMP_GAP)
+      if (s > e.s0 + 1)
+        for (const side of [-1, 1]) city.lamps.push(Vec.add(Vec.add(A, Vec.mul(e.dir, s)), Vec.mul(w, side * t)));
+  }
+  for (const b of city.squares) {
+    const S = rng(b.id);
+    inset(b.line, 9).forEach((p, i, q) => {
+      const z = q[(i + 1) % q.length];
+      const m = Math.max(2, Math.round(Vec.dist(p, z) / 21));
+      for (let k = 0; k < m; k++) city.lamps.push(Vec.lerp(p, z, (k + 0.3 + S() * 0.4) / m));
+    });
+    for (let k = 0; k < 54; k++) {
+      const i = (S() * b.line.length) | 0;
+      city.folk.push(Vec.lerp(b.c, Vec.lerp(b.line[i], b.line[(i + 1) % b.line.length], S()), Math.sqrt(S()) * 0.92));
     }
   }
   return W.done();

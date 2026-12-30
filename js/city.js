@@ -122,6 +122,9 @@ function makeCity(seed) {
       avenue,
       half: avenue ? 13.2 : 8.7, // middle of the road to the house fronts
       len: Vec.dist(a.p, b.p),
+      line: [a.p, b.p], // the middle of the road, as points
+      at: [0, Vec.dist(a.p, b.p)], // how far along each point is
+      open: false, // the rim of the map is drawn but not driven
       cams: [],
       hot: [],
       sites: [],
@@ -190,6 +193,9 @@ function makeCity(seed) {
       e.quad[k + 1] = b.line[(i + 1) % n];
     });
   }
+  edges.forEach(e => {
+    e.open = !!(e.quad[0] && e.quad[2]);
+  });
   for (const n of nodes) n.corners.sort((a, b) => a.ang - b.ang);
 
   return { seed, nodes, edges, blocks, between, at };
